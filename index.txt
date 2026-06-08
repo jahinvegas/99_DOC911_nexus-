@@ -1,0 +1,1423 @@
+<!--
+================================================================================
+PROJECT:       DOC911 | INTERDIMENSIONAL CONTROL SYSTEM
+VERSION:       3.1.5
+AUTHOR:        DOC911 / jahinvegas
+RELEASE DATE:  2026-06-08
+DESCRIPTION:   A high-performance, audio-reactive HUD (Heads-Up Display) 
+               designed for real-time multiverse monitoring. This interface 
+               leverages the Web Audio API for frequency-based visual 
+               reactivity and Canvas 2D for optimized background animations.
+
+TECHNICAL STACK:
+- HTML5 / CSS3 (Custom Properties, Grid, Flexbox, Perspective Animations)
+- JavaScript (ES6+, Web Audio API, Geolocation API, MediaDevices)
+- Canvas API (Starfield engine and real-time spectral visualization)
+
+LICENSE:       Proprietary - DOC911 Internal Operations
+================================================================================
+-->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DOC911 | INTERDIMENSIONAL CONTROL SYSTEM v3.1</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=JetBrains+Mono:wght@300;500&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 
+         * DESIGN SYSTEM CONSTANTS
+         * Global variables for theme consistency across all UI components.
+         */
+        :root {
+            /* Color Palette */
+            --bg: #020205;
+            --cyan: #00f2ff;
+            --purple: #7000ff;
+            --magenta: #ff006a;
+            --green: #00ff88;
+            --white: #ffffff;
+            --danger: #ff4444;
+            --warning: #ffaa00;
+            
+            /* Glassmorphism & Borders */
+            --glass: rgba(255, 255, 255, 0.03);
+            --glass-strong: rgba(255, 255, 255, 0.08);
+            --border: rgba(0, 242, 255, 0.2);
+            --border-active: rgba(0, 242, 255, 0.6);
+            
+            /* Typography */
+            --font-main: 'Orbitron', system-ui, sans-serif;
+            --font-data: 'JetBrains Mono', 'Courier New', monospace;
+            
+            /* Animation Constants */
+            --transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+            --glow: 0 0 15px rgba(0, 242, 255, 0.4);
+        }
+
+        /* Base Reset */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body { 
+            background: var(--bg); 
+            color: var(--white); 
+            font-family: var(--font-main); 
+            overflow-x: hidden;
+            scrollbar-width: none;
+            cursor: crosshair;
+        }
+        body::-webkit-scrollbar { display: none; }
+
+        /* --- AUDIO CONTROLS HUD --- */
+        .audio-controls {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 10000;
+            display: flex;
+            gap: 8px;
+            font-family: var(--font-data);
+        }
+        .audio-btn {
+            padding: 8px 14px;
+            background: rgba(0,0,0,0.8);
+            border: 1px solid var(--border);
+            color: var(--cyan);
+            cursor: pointer;
+            font-size: 0.65rem;
+            letter-spacing: 1.5px;
+            backdrop-filter: blur(10px);
+            transition: var(--transition);
+            text-transform: uppercase;
+        }
+        .audio-btn:hover { 
+            border-color: var(--cyan); 
+            box-shadow: var(--glow);
+            transform: translateY(-1px);
+        }
+        .audio-btn.active { 
+            background: rgba(0,242,255,0.15); 
+            color: var(--white);
+            border-color: var(--cyan);
+            box-shadow: 0 0 20px rgba(0,242,255,0.3);
+        }
+
+        #audio-viz {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 80px;
+            pointer-events: none;
+            z-index: 5000;
+            opacity: 0.6;
+            mix-blend-mode: screen;
+        }
+
+        /* --- BACKGROUND ATMOSPHERE --- */
+        .stars-container {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(ellipse at center, #0a0a1f 0%, #020205 70%, #000000 100%);
+            z-index: -2;
+            overflow: hidden;
+        }
+        #starfield { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+        .scanlines {
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0px, rgba(0,242,255,0.03) 1px, rgba(0,0,0,0) 2px);
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.5;
+        }
+        .vignette {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at center, transparent 40%, rgba(0,0,0,0.8) 100%);
+            pointer-events: none;
+            z-index: 9998;
+        }
+
+        /* --- INTRO SECTION --- */
+        #portal-intro {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            perspective: 1200px;
+        }
+
+        .portal-ring {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            border: 1px solid var(--cyan);
+            border-radius: 50%;
+            opacity: 0.15;
+            animation: rotate linear infinite;
+            box-shadow: 0 0 40px rgba(0,242,255,0.1), inset 0 0 40px rgba(0,242,255,0.05);
+            will-change: transform;
+        }
+        .portal-ring:nth-child(1) { width: 300px; height: 300px; animation-duration: 20s; border-color: var(--cyan); }
+        .portal-ring:nth-child(2) { width: 450px; height: 450px; animation-duration: 35s; animation-direction: reverse; border-color: var(--purple); opacity: 0.1; }
+        .portal-ring:nth-child(3) { width: 600px; height: 600px; animation-duration: 50s; border-color: var(--magenta); opacity: 0.07; }
+        .portal-ring:nth-child(4) { width: 750px; height: 750px; animation-duration: 70s; animation-direction: reverse; border-style: dashed; }
+
+        .brand-reveal { text-align: center; z-index: 10; transform-style: preserve-3d; animation: float 6s ease-in-out infinite; }
+        @keyframes float { 0%,100%{transform:translateY(0) translateZ(20px)} 50%{transform:translateY(-15px) translateZ(40px)} }
+
+        .brand-reveal h1 {
+            font-size: clamp(3rem, 12vw, 9rem);
+            font-weight: 900;
+            letter-spacing: 0.2em;
+            background: linear-gradient(180deg, #fff 0%, var(--cyan) 50%, var(--purple) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 20px var(--cyan)) drop-shadow(0 0 40px rgba(112,0,255,0.5));
+            margin-bottom: 1rem;
+        }
+
+        .glitch { position: relative; }
+        .glitch::before, .glitch::after {
+            content: attr(data-text);
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: transparent;
+            overflow: hidden;
+        }
+        .glitch::before { left: -2px; text-shadow: 2px 0 var(--magenta); animation: glitch-1 3s infinite linear alternate-reverse; }
+        .glitch::after { left: 2px; text-shadow: -2px 0 var(--cyan); animation: glitch-2 2s infinite linear alternate-reverse; }
+        @keyframes glitch-1 { 0%,100%{clip-path:inset(0)} 20%{clip-path:inset(20% 0 60% 0)} 40%{clip-path:inset(60% 0 20% 0)} }
+        @keyframes glitch-2 { 0%,100%{clip-path:inset(0)} 25%{clip-path:inset(70% 0 10% 0)} 50%{clip-path:inset(10% 0 70% 0)} }
+
+        .subtitle {
+            font-family: var(--font-data);
+            color: var(--cyan);
+            letter-spacing: 6px;
+            font-size: clamp(0.7rem, 1.5vw, 1rem);
+            text-transform: uppercase;
+            opacity: 0.9;
+            height: 1.5em;
+        }
+
+        .enter-btn {
+            margin-top: 4rem;
+            padding: 16px 40px;
+            background: transparent;
+            border: 1px solid var(--cyan);
+            color: var(--cyan);
+            font-family: var(--font-data);
+            letter-spacing: 4px;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            transition: var(--transition);
+            text-transform: uppercase;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .enter-btn::before {
+            content: ''; position: absolute; inset: 0;
+            background: var(--cyan); transform: translateX(-101%);
+            transition: transform 0.4s ease; z-index: -1;
+        }
+        .enter-btn:hover { color: var(--bg); box-shadow: 0 0 40px rgba(0,242,255,0.6); }
+        .enter-btn:hover::before { transform: translateX(0); }
+
+        /* --- COMMAND NEXUS DASHBOARD --- */
+        #command-nexus {
+            min-height: 100vh;
+            padding: 100px 5% 150px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, rgba(2,2,5,0.98) 100%);
+            backdrop-filter: blur(20px);
+        }
+        .nexus-header { text-align: center; margin-bottom: 80px; max-width: 1400px; margin: 0 auto 80px; }
+        .nexus-header h2 { font-size: clamp(1.5rem, 5vw, 3rem); letter-spacing: 12px; margin-bottom: 15px; text-shadow: 0 0 20px var(--cyan); }
+        .nexus-header p { font-family: var(--font-data); color: var(--cyan); opacity: 0.7; font-size: 0.8rem; letter-spacing: 3px; }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 25px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        /* Module Base Styling */
+        .module {
+            background: var(--glass);
+            border: 1px solid var(--border);
+            padding: 24px;
+            backdrop-filter: blur(15px);
+            transition: var(--transition);
+            min-height: 240px;
+            position: relative;
+            overflow: hidden;
+        }
+        .module::after {
+            content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+            transition: left 0.8s ease;
+        }
+        .module:hover { border-color: var(--border-active); box-shadow: 0 0 30px rgba(0,242,255,0.15); background: var(--glass-strong); transform: translateY(-3px); }
+        .module:hover::after { left: 100%; }
+
+        .module-title {
+            font-size: 0.7rem; margin-bottom: 24px; font-family: var(--font-data);
+            color: var(--cyan); letter-spacing: 2.5px; text-transform: uppercase;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid rgba(0, 242, 255, 0.1);
+            padding-bottom: 8px;
+        }
+        .module-title .status-dot {
+            width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+            box-shadow: 0 0 10px var(--green); animation: pulse 2s infinite;
+        }
+        @keyframes pulse { 0%,100%{opacity:1; transform:scale(1)} 50%{opacity:0.4; transform:scale(0.8)} }
+
+        /* Grid Assignments */
+        .radar-module { grid-column: span 4; display: flex; flex-direction: column; align-items: center; }
+        .coords-module { grid-column: span 4; font-family: var(--font-data); font-size: 0.75rem; }
+        .status-module { grid-column: span 4; }
+        .quantum-module { grid-column: span 5; }
+        .threat-module { grid-column: span 3; }
+        .gate-module { grid-column: span 4; }
+        .portals-module { grid-column: span 12; min-height: 300px; order: 10; }
+
+        /* --- FOOTER --- */
+        footer {
+            padding: 60px 5% 40px;
+            background: rgba(0,0,0,0.95);
+            border-top: 1px solid var(--border);
+            text-align: center;
+            font-family: var(--font-data);
+            font-size: 0.7rem;
+            color: var(--cyan);
+            opacity: 0.7;
+            letter-spacing: 1px;
+        }
+        .footer-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+        .footer-links { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+        .footer-links a { 
+            color: var(--cyan); 
+            text-decoration: none; 
+            transition: var(--transition); 
+            padding: 6px 15px;
+            border: 1px solid transparent;
+            position: relative;
+            overflow: hidden;
+            background: rgba(0, 242, 255, 0.02);
+        }
+        .footer-links a::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 1px;
+            background: var(--cyan);
+            transform: scaleX(0);
+            transform-origin: right;
+            transition: transform 0.4s ease;
+        }
+        .footer-links a:hover { 
+            color: var(--white); 
+            background: rgba(0, 242, 255, 0.1);
+            border-color: var(--border);
+            text-shadow: 0 0 10px var(--cyan);
+            transform: translateY(-2px);
+        }
+        .footer-links a:hover::before {
+            transform: scaleX(1);
+            transform-origin: left;
+        }
+        .footer-links a:active {
+            transform: scale(0.95);
+            background: rgba(0, 242, 255, 0.2);
+        }
+
+        /* Radar UI */
+        .radar {
+            width: 160px; height: 160px; border: 1px solid var(--border); border-radius: 50%;
+            position: relative; background: radial-gradient(circle, rgba(0,242,255,0.05) 0%, transparent 75%);
+            overflow: hidden; box-shadow: inset 0 0 20px rgba(0,242,255,0.1);
+        }
+        .radar-grid { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 25px, rgba(0,242,255,0.1) 25px 26px); }
+        .radar::before, .radar::after { content: ''; position: absolute; background: rgba(0,242,255,0.15); }
+        .radar::before { width: 1px; height: 100%; left: 50%; top: 0; }
+        .radar::after { width: 100%; height: 1px; top: 50%; left: 0; }
+        .sweep { position: absolute; width: 50%; height: 50%; background: conic-gradient(from 0deg, rgba(0,242,255,0.4), transparent 90deg); top: 0; left: 50%; transform-origin: bottom left; animation: rotate 4s linear infinite; border-radius: 100% 0 0 0; }
+        .blip { position: absolute; width: 5px; height: 5px; background: var(--green); border-radius: 50%; box-shadow: 0 0 10px var(--green); animation: blip-fade 4s ease-out forwards; }
+        @keyframes blip-fade { 0%{opacity:1;transform:scale(1.5)} 100%{opacity:0;transform:scale(0.2)} }
+        @keyframes rotate { from{transform:rotate(0)} to{transform:rotate(360deg)} }
+
+        /* Data Feed */
+        #feed { height: 150px; overflow: hidden; line-height: 1.8; color: var(--cyan); scroll-behavior: smooth; }
+        #feed > div { opacity: 0; animation: feed-in 0.5s forwards; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.7rem; border-left: 2px solid transparent; padding-left: 8px; }
+        #feed > div:first-child { border-left-color: var(--cyan); background: rgba(0,242,255,0.05); }
+        @keyframes feed-in { to{opacity:0.9} }
+
+        /* System Status List */
+        .status-grid { display: grid; gap: 14px; font-family: var(--font-data); font-size: 0.75rem; }
+        .status-item { display: flex; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px dotted rgba(0,242,255,0.15); }
+        .status-item span:last-child { color: var(--cyan); font-weight: 500; }
+        .status-item .ok { color: var(--green); }
+        .status-item .warn { color: var(--warning); }
+
+        /* Quantum Core Visuals */
+        .quantum-visual { height: 40px; width: 100%; display: flex; align-items: flex-end; gap: 4px; margin: 15px 0; }
+        .quantum-bar { flex: 1; background: var(--purple); opacity: 0.3; transition: height 0.1s ease; border-radius: 2px 2px 0 0; }
+        
+        .power-bar { height: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--border); margin-top: 15px; position: relative; overflow: hidden; }
+        .power-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--purple), var(--cyan), var(--white)); box-shadow: 0 0 15px var(--cyan); position: relative; transition: width 0.3s ease; }
+        .power-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent); animation: shimmer 1.5s infinite; }
+        @keyframes shimmer { 0%{transform:translateX(-100%)} 100%{transform:translateX(200%)} }
+
+        /* Threat Level Display */
+        .threat-level { font-size: 3.5rem; font-weight: 900; color: var(--green); text-align: center; margin: 15px 0; text-shadow: 0 0 25px currentColor; transition: all 0.3s; font-family: var(--font-main); }
+
+        /* Dimensional Gate Visual */
+        .gate-visual { display: flex; justify-content: center; align-items: center; height: 120px; gap: 12px; perspective: 500px; }
+        .gate-ring { width: 25px; height: 70px; border: 2px solid var(--cyan); border-radius: 50%; opacity: 0.3; transition: all 0.15s ease; filter: blur(1px); }
+        .gate-ring:nth-child(3) { height: 110px; opacity: 0.7; border-color: var(--white); filter: blur(0); }
+
+        /* --- PORTAL GRID SYSTEM --- */
+        .portals-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 10px;
+            /* Scroll container — caps the grid height so it doesn't push the rest of the UI down */
+            max-height: 520px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 6px 14px 6px 2px;
+            scroll-behavior: smooth;
+            scrollbar-width: thin;
+            scrollbar-color: var(--cyan) rgba(0, 242, 255, 0.08);
+            border-top: 1px solid rgba(0, 242, 255, 0.15);
+            border-bottom: 1px solid rgba(0, 242, 255, 0.15);
+            background:
+                linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.4) 30px) top/100% 30px no-repeat,
+                linear-gradient(to top, rgba(0,0,0,0.4), rgba(0,0,0,0.4) 30px) bottom/100% 30px no-repeat;
+        }
+        /* WebKit scrollbar styling — matches the cyan/neon aesthetic */
+        .portals-grid::-webkit-scrollbar {
+            width: 10px;
+        }
+        .portals-grid::-webkit-scrollbar-track {
+            background: rgba(0, 242, 255, 0.05);
+            border-left: 1px solid rgba(0, 242, 255, 0.15);
+        }
+        .portals-grid::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, var(--cyan), rgba(112, 0, 255, 0.8));
+            border-radius: 2px;
+            box-shadow: 0 0 8px rgba(0, 242, 255, 0.6);
+        }
+        .portals-grid::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, #66f7ff, var(--cyan));
+            box-shadow: 0 0 14px rgba(0, 242, 255, 0.9);
+        }
+        .portal-card {
+            position: relative;
+            background: linear-gradient(135deg, rgba(0,242,255,0.05), rgba(112,0,255,0.05));
+            border: 1px solid var(--border);
+            padding: 24px;
+            cursor: pointer;
+            transition: var(--transition);
+            overflow: hidden;
+            font-family: var(--font-data);
+        }
+        .portal-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(0,242,255,0.2), transparent 70%);
+            opacity: 0;
+            transition: opacity 0.4s;
+        }
+        .portal-card:hover::before { opacity: 1; }
+        .portal-card:hover {
+            border-color: var(--cyan);
+            transform: translateY(-5px) scale(1.02);
+            box-shadow: 0 15px 45px rgba(0,242,255,0.25), inset 0 0 25px rgba(0,242,255,0.1);
+        }
+        .portal-card.active { border-color: var(--green); }
+        .portal-card.disabled { opacity: 0.5; cursor: not-allowed; filter: grayscale(0.8); }
+        .portal-card.disabled:hover { transform: none; box-shadow: none; border-color: var(--border); }
+        
+        .portal-number {
+            position: absolute;
+            top: 10px;
+            right: 18px;
+            font-size: 3rem;
+            font-weight: 900;
+            color: rgba(0,242,255,0.1);
+            font-family: var(--font-main);
+            line-height: 1;
+        }
+        .portal-title {
+            font-size: 1rem;
+            color: var(--white);
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+        .portal-desc {
+            font-size: 0.7rem;
+            color: var(--cyan);
+            opacity: 0.8;
+            margin-bottom: 18px;
+            line-height: 1.5;
+        }
+        .portal-status {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.65rem;
+            padding-top: 12px;
+            border-top: 1px solid rgba(0,242,255,0.1);
+        }
+        .portal-status .status {
+            color: var(--green);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 500;
+        }
+        .portal-status .status::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+            box-shadow: 0 0 8px currentColor;
+            animation: pulse 1.5s infinite;
+        }
+        .portal-status .status.offline { color: var(--danger); }
+        .portal-status .status.standby { color: var(--warning); }
+
+        /* --- MODAL SYSTEM --- */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(10px);
+            z-index: 20000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .modal-overlay.active { display: flex; opacity: 1; }
+        .modal-content {
+            background: var(--bg);
+            border: 1px solid var(--cyan);
+            width: 90%;
+            max-width: 600px;
+            padding: 40px;
+            position: relative;
+            box-shadow: 0 0 50px rgba(0,242,255,0.2);
+            animation: modal-slide 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        @keyframes modal-slide {
+            from { transform: translateY(30px) scale(0.95); opacity: 0; }
+            to { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        .modal-header {
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 15px;
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .modal-header h3 {
+            font-size: 1.2rem;
+            letter-spacing: 4px;
+            color: var(--cyan);
+            text-transform: uppercase;
+        }
+        .close-modal {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--cyan);
+            cursor: pointer;
+            padding: 5px 10px;
+            font-family: var(--font-data);
+            font-size: 0.8rem;
+            transition: var(--transition);
+        }
+        .close-modal:hover { background: var(--cyan); color: var(--bg); }
+        .modal-body {
+            font-family: var(--font-data);
+            font-size: 0.85rem;
+            line-height: 1.8;
+            color: var(--white);
+            opacity: 0.9;
+        }
+        .data-row { display: flex; justify-content: space-between; margin-bottom: 10px; border-bottom: 1px solid rgba(0,242,255,0.05); }
+        .data-label { color: var(--cyan); font-weight: bold; }
+
+        /* Responsive Adjustments */
+        @media (max-width: 1024px) {
+            .radar-module, .coords-module, .status-module, .quantum-module, .threat-module, .gate-module { grid-column: span 6; }
+        }
+        @media (max-width: 768px) {
+            .dashboard-grid { grid-template-columns: 1fr; }
+            .radar-module, .coords-module, .status-module, .quantum-module, .threat-module, .gate-module { grid-column: span 1; }
+            .audio-controls { top: 10px; right: 10px; flex-direction: column; }
+            .brand-reveal h1 { font-size: 4rem; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Audio & Overlay Controls -->
+    <div class="audio-controls">
+        <button class="audio-btn" id="audioToggle" title="Toggle System Audio">🔊 AUDIO OFF</button>
+        <button class="audio-btn" id="micToggle" title="Toggle External Input">🎤 MIC OFF</button>
+    </div>
+    
+    <!-- Dynamic Audio Visualizer -->
+    <canvas id="audio-viz"></canvas>
+
+    <!-- Global Background FX -->
+    <div class="stars-container"><canvas id="starfield"></canvas></div>
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+
+    <!-- Section 1: Portal Entry -->
+    <section id="portal-intro">
+        <!-- Animated Rings -->
+        <div class="portal-ring"></div>
+        <div class="portal-ring"></div>
+        <div class="portal-ring"></div>
+        <div class="portal-ring"></div>
+        
+        <div class="brand-reveal">
+            <h1 class="glitch" data-text="DOC911">DOC911</h1>
+            <p class="subtitle" id="typewriter"></p>
+            <button class="enter-btn" id="enterBtn">INITIALIZE LINK [E]</button>
+        </div>
+    </section>
+
+    <!-- Section 2: Main Dashboard -->
+    <section id="command-nexus">
+        <div class="nexus-header">
+            <h2>COMMAND NEXUS</h2>
+            <p>REAL-TIME MULTIVERSE MONITORING • INTERFACE v3.1.5</p>
+        </div>
+
+        <div class="dashboard-grid">
+            <!-- Radar / Scanner Module -->
+            <div class="module radar-module">
+                <div class="module-title">FIELD_SCANNER <span class="status-dot"></span></div>
+                <div class="radar">
+                    <div class="radar-grid"></div>
+                    <div class="sweep" id="sweep"></div>
+                    <div id="blips"></div>
+                </div>
+                <p style="font-family: var(--font-data); font-size: 0.65rem; margin-top: 20px; opacity: 0.6; text-align: center;">
+                    SCAN_RADIUS: 12.4 PARSECS<br>OBJECTS_DETECTED: <span id="obj-count">0</span>
+                </p>
+            </div>
+
+            <!-- Live Coordinates / Log Module -->
+            <div class="module coords-module">
+                <div class="module-title">COORDS_FEED <span class="status-dot"></span></div>
+                <div id="feed"></div>
+            </div>
+
+            <!-- System Status Module -->
+            <div class="module status-module">
+                <div class="module-title">SYSTEM_STATUS <span class="status-dot"></span></div>
+                <div class="status-grid">
+                    <div class="status-item" style="display:none"><span>GEO_LOCATION</span><span id="location">SECURED</span></div>
+                    <div class="status-item"><span>CHRONOS_UTC</span><span id="time">00:00:00</span></div>
+                    <div class="status-item"><span>SOLAR_DATE</span><span id="date">---</span></div>
+                    <div class="status-item"><span>SESSION_UP</span><span id="uptime">00:00:00</span></div>
+                    <div class="status-item"><span>DB_LEVEL</span><span class="ok" id="audioLevel">-∞ dB</span></div>
+                    <div class="status-item"><span>DIM_SYNC</span><span class="ok" id="sync">99.7%</span></div>
+                </div>
+            </div>
+
+            <!-- Quantum Core Module -->
+            <div class="module quantum-module">
+                <div class="module-title">QUANTUM_CORE <span class="status-dot"></span></div>
+                <p style="font-family: var(--font-data); font-size: 0.7rem; opacity: 0.8; margin-bottom: 10px;">CORE STABILITY MONITOR</p>
+                <div class="quantum-visual" id="quantumVisual">
+                    <!-- Bars generated by JS -->
+                </div>
+                <div style="display: flex; justify-content: space-between; font-family: var(--font-data); font-size: 0.7rem; margin-top: 10px;">
+                    <span>OUTPUT_FLUX</span><span style="color: var(--cyan);" id="power-output">4.21 TW</span>
+                </div>
+                <div class="power-bar"><div class="power-fill" id="powerFill"></div></div>
+            </div>
+
+            <!-- Threat Matrix Module -->
+            <div class="module threat-module">
+                <div class="module-title">THREAT_MATRIX</div>
+                <div class="threat-level" id="threat">0.0</div>
+                <p id="threat-label" style="text-align: center; font-family: var(--font-data); font-size: 0.65rem; color: var(--green);">LEVEL: NOMINAL</p>
+            </div>
+
+            <!-- Dimensional Gate Visualizer -->
+            <div class="module gate-module">
+                <div class="module-title">DIMENSIONAL_GATE <span class="status-dot"></span></div>
+                <div class="gate-visual" id="gateVisual">
+                    <div class="gate-ring"></div>
+                    <div class="gate-ring"></div>
+                    <div class="gate-ring"></div>
+                    <div class="gate-ring"></div>
+                    <div class="gate-ring"></div>
+                </div>
+                <p style="text-align: center; font-family: var(--font-data); font-size: 0.65rem; margin-top: 15px; color: var(--cyan);">REACTIVE_STABILIZER: ACTIVE</p>
+            </div>
+
+            <!-- PORTAL SELECTION MODULE -->
+            <div class="module portals-module">
+                <div class="module-title">DIMENSIONAL_NODES <span class="status-dot"></span></div>
+                <div class="portals-grid" id="portalsGrid">
+                    <!-- Portals are dynamically injected or maintained here -->
+                    <div class="portal-card active" data-url="https://jahinvegas.github.io/00_DOC911_INTER_DIMENSIONAL_TRAVELLER/#about">
+                        <div class="portal-number">01</div>
+                        <div class="portal-title">TRAVELLER_CORE</div>
+                        <div class="portal-desc">Primary consciousness interface. Master protocol for interdimensional transit and identity verification.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 2 - CONTROL ROOM -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/00_DOC911_CONTROL_ROOM_00/">
+                        <div class="portal-number">02</div>
+                        <div class="portal-title">CONTROL_ROOM</div>
+                        <div class="portal-desc">Centralized command and operations hub. Accessing real-time monitoring and defense systems.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 3 - COSMIC GANGSTER -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/00_DOC911_COSMIC_GANGSTER/">
+                        <div class="portal-number">03</div>
+                        <div class="portal-title">COSMIC_GANGSTER</div>
+                        <div class="portal-desc">Sub-sector communications and street-level multiverse data. Accessing the cosmic underworld.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 4 - FUTURISTIC INTERFACE -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/00_FUTURISTIC_INTERFACE_20/">
+                        <div class="portal-number">04</div>
+                        <div class="portal-title">FUTURISTIC_INTERFACE</div>
+                        <div class="portal-desc">Advanced holographic command surface. Engaging next-gen UI matrix for dimensional control.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Additional Portal Placeholders (User Request) -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/00_HTML_00000_00030/">
+                        <div class="portal-number">05</div>
+                        <div class="portal-title">HTML_MATRIX_030</div>
+                        <div class="portal-desc">Experimental hypertext substrate. Compiling raw markup streams across parallel render planes.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/00_SQUEAKY_G_ORGINS/squeaky_g_origin.html">
+                        <div class="portal-number">06</div>
+                        <div class="portal-title">SQUEAKY_G_ORIGINS</div>
+                        <div class="portal-desc">Origin-thread archive. Tracing the genesis signal of the Squeaky_G lineage across the multiverse.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 7 - THE PULL OVER -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/00_THE_PULL_OVER/">
+                        <div class="portal-number">07</div>
+                        <div class="portal-title">THE_PULL_OVER</div>
+                        <div class="portal-desc">Roadside interdiction protocol. Logging encounters and badge-frequency anomalies across the grid.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 8 - UNIVERSAL TRIP -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/00_UNIVERSAL_TRIP/">
+                        <div class="portal-number">08</div>
+                        <div class="portal-title">UNIVERSAL_TRIP</div>
+                        <div class="portal-desc">Cross-universe transit log. Plotting trajectory vectors through the omniversal corridor.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 9 - INTERDIMENSIONAL CONTROL SYSTEM -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/99_DOC911_INTERDIMENSIONAL_CONTROL_SYSTEM-/">
+                        <div class="portal-number">09</div>
+                        <div class="portal-title">INTERDIMENSIONAL_CONTROL</div>
+                        <div class="portal-desc">DOC911 master control system. Governing dimensional throughput and override authority across all nodes.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 10 - ALIEN CONSOLE -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/ALIEN_CONSOLE_0001/">
+                        <div class="portal-number">10</div>
+                        <div class="portal-title">ALIEN_CONSOLE</div>
+                        <div class="portal-desc">Xenoform command terminal. Decoding non-human input streams and translating sigils in real-time.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 11 - COSMIC TRANSMISSION -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/COSMIC-TRANSMISSION/">
+                        <div class="portal-number">11</div>
+                        <div class="portal-title">COSMIC_TRANSMISSION</div>
+                        <div class="portal-desc">Deep-space broadcast relay. Intercepting and rebroadcasting signal bursts from the outer rim.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 12 - COSMIC TRANSMISSION ONE -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/cosmic-transmission-one/">
+                        <div class="portal-number">12</div>
+                        <div class="portal-title">COSMIC_TRANSMISSION_ONE</div>
+                        <div class="portal-desc">Primary transmission channel. Dedicated bandwidth for high-priority signals from the cosmic array.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 13 - DOC911 -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/doc911/">
+                        <div class="portal-number">13</div>
+                        <div class="portal-title">DOC911</div>
+                        <div class="portal-desc">Root DOC911 dispatch hub. Central directory linking all interdimensional case files and operative records.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 14 - FUTURISTIC RHYMES 2025 -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/futuristic-rhymes-2025/">
+                        <div class="portal-number">14</div>
+                        <div class="portal-title">FUTURISTIC_RHYMES_2025</div>
+                        <div class="portal-desc">Lyrical waveform archive. Streaming next-gen verse patterns synced to the 2025 frequency grid.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 15 - ORIGIN OF THE GLITCH -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/origin-of-the-glitch/#title-card">
+                        <div class="portal-number">15</div>
+                        <div class="portal-title">ORIGIN_OF_THE_GLITCH</div>
+                        <div class="portal-desc">Anomaly genesis log. Tracing the first recorded glitch event and its ripple across the dimensional fabric.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 16 - PROJECT RAT -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/PROJECT_RAT_/">
+                        <div class="portal-number">16</div>
+                        <div class="portal-title">PROJECT_RAT</div>
+                        <div class="portal-desc">Covert operations dossier. Tracking subterranean intel assets and rodent-class infiltration units.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 17 - SPACESHIP INTERFACE -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/SPACESHIP_INTERFACE/">
+                        <div class="portal-number">17</div>
+                        <div class="portal-title">SPACESHIP_INTERFACE</div>
+                        <div class="portal-desc">Vessel command bridge. Live telemetry, navigation, and life-support controls for cross-system flight.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 18 - ZZOH20 -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/ZZOH20/">
+                        <div class="portal-number">18</div>
+                        <div class="portal-title">ZZOH20</div>
+                        <div class="portal-desc">Hydro-quantum sequence node. Cycling phase-state H₂O variants across the dimensional substrate.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 19 - ZZPOH -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/ZZPOH/">
+                        <div class="portal-number">19</div>
+                        <div class="portal-title">ZZPOH</div>
+                        <div class="portal-desc">Phase-oscillation harmonics node. Modulating resonance bands across the ZZ-series subgrid.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+
+                    <!-- Portal 20 - ZZP ORBITAL -->
+                    <div class="portal-card" data-url="https://jahinvegas.github.io/ZZP_Oribital/">
+                        <div class="portal-number">20</div>
+                        <div class="portal-title">ZZP_ORBITAL</div>
+                        <div class="portal-desc">High-altitude observation ring. Tracking ZZP-class orbital assets and trajectory deltas in real-time.</div>
+                        <div class="portal-status">
+                            <span>UPSTREAM: SYNCED</span>
+                            <span class="status">ONLINE</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Modal Overlay for System Information -->
+    <div class="modal-overlay" id="infoModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">SYSTEM_DATA</h3>
+                <button class="close-modal" id="closeModal">CLOSE [ESC]</button>
+            </div>
+            <div class="modal-body" id="modalBody">
+                <!-- Dynamic Content -->
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <div class="footer-content">
+            <div class="footer-info">
+                &copy; 2026 DOC911 OPERATIONAL COMMAND • v3.1.5
+            </div>
+            <div class="footer-links" id="footerLinks">
+                <a href="#" data-action="logs">SYSTEM_LOGS</a>
+                <a href="#" data-action="protocols">PROTOCOLS</a>
+                <a href="#" data-action="security">SECURITY_CLEARANCE</a>
+                <a href="#" data-action="comms">ENCRYPTED_COMMS</a>
+            </div>
+            <div class="footer-status">
+                STATUS: <span style="color: var(--green);">NOMINAL</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * CORE SCRIPTING ENGINE
+         * Manages the lifecycle of the application: Audio state, Visual loops, and Data simulations.
+         */
+
+        // ===== 1. CORE STATE MANAGEMENT & AUDIO SYNTHESIS =====
+        // Global variables for the Web Audio context and analysis nodes.
+        let audioCtx, masterGain, analyser, dataArray, isAudioOn = false, micStream = null;
+        let bassLevel = 0, midLevel = 0, trebLevel = 0;
+        let droneOsc1, droneOsc2, droneFilter;
+
+        const audioToggle = document.getElementById('audioToggle');
+        const micToggle = document.getElementById('micToggle');
+        const audioLevelEl = document.getElementById('audioLevel');
+
+        /** 
+         * INITIALIZE AUDIO ENGINE
+         * Sets up the AudioContext, master gain stage, and background drone oscillators.
+         * Triggered by user interaction to comply with browser security policies.
+         */
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            // Master Volume Control
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0.15;
+            masterGain.connect(audioCtx.destination);
+            
+            // Frequency Analyzer
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256; 
+            analyser.smoothingTimeConstant = 0.85;
+            analyser.connect(masterGain);
+            dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+            // Ambient Drone Setup
+            droneOsc1 = audioCtx.createOscillator();
+            droneOsc2 = audioCtx.createOscillator();
+            droneFilter = audioCtx.createBiquadFilter();
+            const droneGain = audioCtx.createGain();
+            
+            droneOsc1.type = 'sawtooth'; droneOsc1.frequency.value = 55; // A1
+            droneOsc2.type = 'sine'; droneOsc2.frequency.value = 110.2; // A2 slightly detuned
+            droneFilter.type = 'lowpass'; droneFilter.frequency.value = 400; droneFilter.Q.value = 2;
+            droneGain.gain.value = 0.05;
+            
+            droneOsc1.connect(droneFilter);
+            droneOsc2.connect(droneFilter);
+            droneFilter.connect(droneGain);
+            droneGain.connect(analyser);
+            
+            droneOsc1.start(); droneOsc2.start();
+            
+            isAudioOn = true;
+            audioToggle.textContent = '🔊 AUDIO ON';
+            audioToggle.classList.add('active');
+            
+            // Initial Activation Sound
+            playBeep(440, 0.2, 0.1, 'sine');
+            setTimeout(() => playBeep(880, 0.1, 0.1, 'sine'), 100);
+        }
+
+        /** Simple Beep Utility */
+        function playBeep(freq, duration=0.05, volume=0.1, type='square') {
+            if (!audioCtx) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            if (!isAudioOn && volume > 0) return;
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.value = freq;
+            osc.connect(gain);
+            gain.connect(analyser);
+            gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        // ===== 2. UI EVENT LISTENERS =====
+        audioToggle.onclick = () => {
+            if (!audioCtx) initAudio();
+            else {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                isAudioOn = !isAudioOn;
+                masterGain.gain.setTargetAtTime(isAudioOn ? 0.15 : 0, audioCtx.currentTime, 0.1);
+                audioToggle.textContent = isAudioOn ? '🔊 AUDIO ON' : '🔊 AUDIO OFF';
+                audioToggle.classList.toggle('active', isAudioOn);
+            }
+        };
+
+        micToggle.onclick = async () => {
+            if (!audioCtx) initAudio();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            try {
+                if (!micStream) {
+                    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    const micSource = audioCtx.createMediaStreamSource(micStream);
+                    micSource.connect(analyser);
+                    micToggle.textContent = '🎤 MIC ON';
+                    micToggle.classList.add('active');
+                } else {
+                    micStream.getTracks().forEach(t => t.stop());
+                    micStream = null;
+                    micToggle.textContent = '🎤 MIC OFF';
+                    micToggle.classList.remove('active');
+                }
+            } catch(e) {
+                console.error("Mic Error:", e);
+                alert('Microphone access denied or unavailable.');
+            }
+        };
+
+        // ===== 3. VISUALIZATION ENGINE =====
+        const vizCanvas = document.getElementById('audio-viz');
+        const vizCtx = vizCanvas.getContext('2d');
+        function resizeViz() {
+            vizCanvas.width = window.innerWidth * devicePixelRatio;
+            vizCanvas.height = 80 * devicePixelRatio;
+            vizCtx.scale(devicePixelRatio, devicePixelRatio);
+        }
+        resizeViz(); window.addEventListener('resize', resizeViz);
+
+        // Pre-generate Quantum Bars
+        const qVisual = document.getElementById('quantumVisual');
+        for(let i=0; i<30; i++) {
+            const bar = document.createElement('div');
+            bar.className = 'quantum-bar';
+            qVisual.appendChild(bar);
+        }
+
+        let mouseX = 0, mouseY = 0;
+        document.addEventListener('mousemove', e => {
+            mouseX = (e.clientX / window.innerWidth - 0.5);
+            mouseY = (e.clientY / window.innerHeight - 0.5);
+        });
+
+        /** Main Animation Loop for Audio Reactivity */
+        function audioReactiveLoop() {
+            requestAnimationFrame(audioReactiveLoop);
+            if (!analyser) return;
+            
+            analyser.getByteFrequencyData(dataArray);
+            
+            // Calculate band energies
+            bassLevel = dataArray.slice(0, 4).reduce((a,b)=>a+b,0) / 4 / 255;
+            midLevel = dataArray.slice(4, 16).reduce((a,b)=>a+b,0) / 12 / 255;
+            trebLevel = dataArray.slice(16, 64).reduce((a,b)=>a+b,0) / 48 / 255;
+            const overall = (bassLevel + midLevel + trebLevel) / 3;
+            
+            audioLevelEl.textContent = isAudioOn ? `${Math.round(overall * -60)} dB` : '-∞ dB';
+            
+            // Bottom Visualizer Rendering
+            vizCtx.clearRect(0,0,vizCanvas.width, vizCanvas.height);
+            const barWidth = window.innerWidth / (dataArray.length * 0.8);
+            for (let i=0; i<dataArray.length; i++) {
+                const h = (dataArray[i] / 255) * 60;
+                const x = i * barWidth;
+                vizCtx.fillStyle = `hsla(${180 + i * 2}, 100%, 50%, ${0.2 + dataArray[i]/255})`;
+                vizCtx.fillRect(x, 80 - h, barWidth - 2, h);
+            }
+            
+            // Sync Visual Modules
+            const rings = document.querySelectorAll('.portal-ring');
+            rings.forEach((ring, i) => {
+                const s = 1 + bassLevel * 0.1 * (i+1);
+                const px = mouseX * 40 * (i + 1) * 0.2;
+                const py = mouseY * 40 * (i + 1) * 0.2;
+                ring.style.transform = `translate(calc(-50% + ${px}px), calc(-50% + ${py}px)) scale(${s}) rotate(${Date.now() / (10000 + i*2000)}rad)`;
+                ring.style.borderColor = `rgba(0, 242, 255, ${0.1 + bassLevel*0.5})`;
+            });
+            
+            document.getElementById('sweep').style.opacity = 0.3 + midLevel * 0.7;
+            const pFill = document.getElementById('powerFill');
+            pFill.style.width = `${Math.min(100, 70 + overall * 50)}%`;
+            
+            // Quantum Core Animation
+            const qBars = document.querySelectorAll('.quantum-bar');
+            qBars.forEach((bar, i) => {
+                const val = dataArray[i % 32] / 255;
+                bar.style.height = `${val * 100}%`;
+                bar.style.opacity = 0.3 + val * 0.7;
+            });
+
+            // Gate Visualizer Reaction
+            const gateRings = document.querySelectorAll('.gate-ring');
+            gateRings.forEach((ring, i) => {
+                const scale = 1 + midLevel * 0.5 + Math.sin(Date.now()*0.01 + i) * 0.1;
+                ring.style.transform = `scaleY(${scale})`;
+                ring.style.boxShadow = `0 0 ${10 + trebLevel*30}px var(--cyan)`;
+            });
+
+            // Threat Level Logic
+            const threatVal = (bassLevel * 5 + midLevel * 2).toFixed(1);
+            const threatEl = document.getElementById('threat');
+            const threatLabel = document.getElementById('threat-label');
+            threatEl.textContent = threatVal;
+            if (threatVal > 4.0) {
+                threatEl.style.color = 'var(--danger)';
+                threatLabel.textContent = "LEVEL: CRITICAL";
+                threatLabel.style.color = 'var(--danger)';
+            } else if (threatVal > 2.0) {
+                threatEl.style.color = 'var(--warning)';
+                threatLabel.textContent = "LEVEL: ELEVATED";
+                threatLabel.style.color = 'var(--warning)';
+            } else {
+                threatEl.style.color = 'var(--green)';
+                threatLabel.textContent = "LEVEL: NOMINAL";
+                threatLabel.style.color = 'var(--green)';
+            }
+            
+            // Drone Modulation
+            if (droneFilter && isAudioOn) {
+                droneFilter.frequency.setTargetAtTime(200 + bassLevel * 1000, audioCtx.currentTime, 0.1);
+            }
+        }
+        audioReactiveLoop();
+
+        // ===== 4. STARFIELD BACKGROUND =====
+        const starCanvas = document.getElementById('starfield');
+        const starCtx = starCanvas.getContext('2d');
+        let stars = [];
+        function initStars() {
+            starCanvas.width = window.innerWidth;
+            starCanvas.height = window.innerHeight;
+            stars = Array.from({length: 400}, () => ({
+                x: Math.random() * starCanvas.width,
+                y: Math.random() * starCanvas.height,
+                z: Math.random() * 2 + 0.1,
+                o: Math.random()
+            }));
+        }
+        initStars(); window.addEventListener('resize', initStars);
+        
+        function animateStars() {
+            starCtx.clearRect(0,0,starCanvas.width,starCanvas.height);
+            stars.forEach(s => {
+                s.y -= s.z * (0.5 + bassLevel * 3);
+                if (s.y < 0) { s.y = starCanvas.height; s.x = Math.random() * starCanvas.width; }
+                starCtx.fillStyle = `rgba(0, 242, 255, ${0.2 + s.o * 0.8})`;
+                starCtx.fillRect(s.x, s.y, s.z, s.z);
+            });
+            requestAnimationFrame(animateStars);
+        }
+        animateStars();
+
+        // ===== 5. TYPEWRITER EFFECT =====
+        const phrases = [
+            'SYSTEM_STATUS: SECURE',
+            'MULTIVERSE_SYNC: 100%',
+            'SCANNING_DIMENSIONS...',
+            'WELCOME_OPERATOR_911'
+        ];
+        let pIdx = 0, cIdx = 0, isDeleting = false;
+        function type() {
+            const el = document.getElementById('typewriter');
+            const current = phrases[pIdx];
+            if (!isDeleting) {
+                el.textContent = current.substring(0, cIdx++);
+                if (cIdx > current.length + 15) isDeleting = true;
+            } else {
+                el.textContent = current.substring(0, cIdx--);
+                if (cIdx < 0) { isDeleting = false; pIdx = (pIdx + 1) % phrases.length; }
+            }
+            setTimeout(type, isDeleting ? 40 : 100);
+        }
+        type();
+
+        // ===== 6. DATA SIMULATION (Log & Radar) =====
+        const feed = document.getElementById('feed');
+        const logs = [
+            "SIGNAL_RETRIEVED: Sector 0",
+            "QUANTUM_ENCRYPTION_ACTIVE",
+            "HEURISTIC_SCAN_COMPLETE",
+            "NODE_STABILITY: 99.9%",
+            "TRANSIT_COORDS_LOCKED"
+        ];
+        setInterval(() => {
+            const div = document.createElement('div');
+            const now = new Date().toTimeString().split(' ')[0];
+            div.textContent = `[${now}] > ${logs[Math.floor(Math.random()*logs.length)]}`;
+            feed.prepend(div);
+            if(feed.children.length > 10) feed.lastChild.remove();
+        }, 2000);
+
+        const blips = document.getElementById('blips');
+        let objCount = 0;
+        setInterval(() => {
+            if (Math.random() < 0.6) return;
+            const b = document.createElement('div');
+            b.className = 'blip';
+            const angle = Math.random() * Math.PI * 2;
+            const dist = Math.random() * 60 + 10;
+            b.style.left = `${80 + Math.cos(angle)*dist}px`;
+            b.style.top = `${80 + Math.sin(angle)*dist}px`;
+            blips.appendChild(b);
+            objCount++;
+            document.getElementById('obj-count').textContent = objCount % 100;
+            if (isAudioOn) playBeep(1200, 0.02, 0.02, 'sine');
+            setTimeout(() => b.remove(), 4000);
+        }, 1200);
+
+        // ===== 7. SYSTEM CLOCK & GEO =====
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('time').textContent = now.toLocaleTimeString('en-US', {hour12: false});
+            document.getElementById('date').textContent = now.toLocaleDateString('en-US', {month:'short', day:'2-digit', year:'numeric'}).toUpperCase();
+            const up = Math.floor((Date.now() - window.startTime) / 1000);
+            const h = Math.floor(up/3600).toString().padStart(2,'0');
+            const m = Math.floor((up%3600)/60).toString().padStart(2,'0');
+            const s = (up%60).toString().padStart(2,'0');
+            document.getElementById('uptime').textContent = `${h}:${m}:${s}`;
+            document.getElementById('power-output').textContent = (4.2 + midLevel).toFixed(2) + " TW";
+        }
+        window.startTime = Date.now();
+        setInterval(updateClock, 1000);
+
+
+        // ===== 8. NAVIGATION & PORTAL HANDLERS =====
+        document.getElementById('enterBtn').onclick = () => {
+            initAudio();
+            document.getElementById('command-nexus').scrollIntoView({behavior:'smooth'});
+        };
+
+        document.querySelectorAll('.portal-card').forEach(card => {
+            card.onmousemove = (e) => {
+                const r = card.getBoundingClientRect();
+                card.style.setProperty('--mx', `${((e.clientX - r.left)/r.width)*100}%`);
+                card.style.setProperty('--my', `${((e.clientY - r.top)/r.height)*100}%`);
+            };
+            
+            card.onclick = () => {
+                if (card.classList.contains('disabled')) {
+                    playBeep(150, 0.3, 0.1, 'sawtooth');
+                    return;
+                }
+                const url = card.getAttribute('data-url');
+                playBeep(600, 0.1, 0.2, 'sine');
+                setTimeout(() => window.open(url, '_self'), 300);
+            };
+        });
+
+        // ===== 9. FOOTER FUNCTIONALITY =====
+        const fLinks = document.querySelectorAll('#footerLinks a');
+        const infoModal = document.getElementById('infoModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalBody = document.getElementById('modalBody');
+        const closeModal = document.getElementById('closeModal');
+
+        const systemData = {
+            logs: {
+                title: "DATABASE_LOGS",
+                content: `
+                    <div class="data-row"><span class="data-label">LOG_ID:</span><span>99-X-DELTA</span></div>
+                    <div class="data-row"><span class="data-label">STATUS:</span><span>ENCRYPTED</span></div>
+                    <div class="data-row"><span class="data-label">LAST_ENTRY:</span><span>12:04:55 UTC</span></div>
+                    <p style="margin-top:15px">Accessing low-level kernel logs... Multiple unauthorized dimension shifts detected in Sector 4. Entropy levels currently within stable parameters. No critical failures in core memory banks.</p>
+                `
+            },
+            protocols: {
+                title: "SECURITY_PROTOCOLS",
+                content: `
+                    <div class="data-row"><span class="data-label">LEVEL:</span><span>OMEGA</span></div>
+                    <div class="data-row"><span class="data-label">ENCRYPTION:</span><span>QUANTUM_V2</span></div>
+                    <div class="data-row"><span class="data-label">FIREWALL:</span><span>ACTIVE</span></div>
+                    <p style="margin-top:15px">Standard operating protocols for Interdimensional Transit are active. All external signals are being scrubbed through the primary filters. Auto-defense systems on standby.</p>
+                `
+            },
+            security: {
+                title: "CLEARANCE_PROFILE",
+                content: `
+                    <div class="data-row"><span class="data-label">OPERATOR:</span><span>GUEST_911</span></div>
+                    <div class="data-row"><span class="data-label">CLEARANCE:</span><span>LEVEL_9</span></div>
+                    <div class="data-row"><span class="data-label">BIO_AUTH:</span><span>VERIFIED</span></div>
+                    <p style="margin-top:15px">Biometric signature matches existing operator database. Level 9 clearance allows for monitoring and navigation. Modifications to core reality requires Level 10 auth.</p>
+                `
+            },
+            comms: {
+                title: "COMMS_RELIANCE",
+                content: `
+                    <div class="data-row"><span class="data-label">CHANNEL:</span><span>SUB-SPACE-08</span></div>
+                    <div class="data-row"><span class="data-label">SIGNAL:</span><span>CRYSTAL_CLEAR</span></div>
+                    <div class="data-row"><span class="data-label">UPLINK:</span><span>4.8 TB/S</span></div>
+                    <p style="margin-top:15px">Encrypted communication channel established with Lunar Base 1. Background noise cancellation active. Incoming packets from the void are being decrypted.</p>
+                `
+            }
+        };
+
+        function speakText(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.rate = 1.0; msg.pitch = 0.8; msg.volume = 0.5;
+            window.speechSynthesis.speak(msg);
+        }
+
+        fLinks.forEach(link => {
+            link.addEventListener('mouseenter', () => {
+                if (isAudioOn) playBeep(1500, 0.02, 0.05, 'sine');
+            });
+        });
+
+        document.getElementById('footerLinks').addEventListener('click', e => {
+            if (e.target.tagName === 'A') {
+                e.preventDefault();
+                const action = e.target.getAttribute('data-action');
+                const label = e.target.textContent;
+                const timestamp = new Date().toTimeString().split(' ')[0];
+                
+                // Voice & Audio Feedback
+                speakText(`${label.replace('_', ' ')} activating`);
+                playBeep(400, 0.05, 0.2, 'square');
+                setTimeout(() => playBeep(800, 0.05, 0.2, 'square'), 50);
+                setTimeout(() => playBeep(1200, 0.1, 0.2, 'sine'), 100);
+
+                // Populate and show modal
+                if (systemData[action]) {
+                    modalTitle.textContent = systemData[action].title;
+                    modalBody.innerHTML = systemData[action].content;
+                    infoModal.classList.add('active');
+                }
+
+                // Inject into Feed
+                const div = document.createElement('div');
+                div.style.color = 'var(--white)';
+                div.style.fontWeight = 'bold';
+                div.textContent = `[${timestamp}] > USER_REQ: OPENING_${action.toUpperCase()}...`;
+                feed.prepend(div);
+                if(feed.children.length > 10) feed.lastChild.remove();
+
+                // Visual Feedback
+                const header = document.querySelector('.nexus-header h2');
+                header.style.textShadow = '0 0 40px var(--white)';
+                setTimeout(() => header.style.textShadow = '0 0 20px var(--cyan)', 300);
+            }
+        });
+
+        const closeInfo = () => {
+            infoModal.classList.remove('active');
+            playBeep(200, 0.1, 0.1, 'sawtooth');
+            window.speechSynthesis.cancel();
+        };
+
+        closeModal.onclick = closeInfo;
+        infoModal.onclick = (e) => { if(e.target === infoModal) closeInfo(); };
+
+        // ===== 10. MODULE HUD AUDIO =====
+        document.querySelectorAll('.module').forEach(mod => {
+            mod.addEventListener('mouseenter', () => {
+                const title = mod.querySelector('.module-title');
+                if (title) {
+                    const name = title.textContent.trim().replace('_', ' ');
+                    speakText(name);
+                    if (isAudioOn) playBeep(1200, 0.02, 0.04, 'sine');
+                }
+            });
+        });
+
+        // Keyboard Shortcuts
+        document.addEventListener('keydown', e => {
+            if(e.key.toLowerCase() === 'e') document.getElementById('enterBtn').click();
+            if(e.key === ' ') { e.preventDefault(); audioToggle.click(); }
+            if(e.key.toLowerCase() === 'm') micToggle.click();
+            if(e.key === 'Escape') closeInfo();
+        });
+
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a088e2b1afd2b103',t:'MTc4MDkzMjA3OA=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a08a63a01bfa0c4e',t:'MTc4MDk0Nzg0NQ=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a08ab6b1490c52af',t:'MTc4MDk1MTI0Nw=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
